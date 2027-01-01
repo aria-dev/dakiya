@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone as dt_timezone
 from types import SimpleNamespace
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 
@@ -181,7 +183,18 @@ class RollupTests(UsageTestBase):
         self.assertEqual(HourlyUsage.objects.get().user, None)
 
 
+# Midday IST keeps the dashboard tests out of the 00:00-00:30 IST window, where the
+# current UTC hour belongs to the previous local day and "today" would miss the events.
+DASHBOARD_NOW = datetime(2027, 1, 15, 12, 0, tzinfo=ZoneInfo("Asia/Kolkata")).astimezone(dt_timezone.utc)
+
+
 class DashboardTests(UsageTestBase):
+    def setUp(self):
+        super().setUp()
+        clock = patch("django.utils.timezone.now", return_value=DASHBOARD_NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
+
     def get_dashboard(self, who=None, query=""):
         return self.client.get(f"/api/analytics/{query}", headers=who or admin())
 
